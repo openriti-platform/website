@@ -553,17 +553,18 @@ Reading the trail requires the cluster-scoped `auditlogs:view` permission. The `
 
 ### apply
 
-Apply a configuration file to create or update OpenRiti resources.
+Apply a configuration file, directory, or standard input (`stdin`) stream to create or update OpenRiti resources.
 
 **Usage:**
 
 ```bash
-occ apply -f <file|dir>
+occ apply -f <file|dir|-> [flags]
 ```
 
 **Flags:**
 
-- `-f, --file` - Path to a YAML file or a directory containing resource definitions
+- `-f, --file` - Path to a YAML/JSON file, a directory containing resource definitions, or `-` to read from `stdin`
+- `--dry-run` - Validate manifests and preview the resources that would be created or updated without modifying cluster state
 
 **Examples:**
 
@@ -576,9 +577,26 @@ occ apply -f my-component.yaml
 
 # Apply resources from the current directory and its subdirectories
 occ apply -f .
+
+# Stream a manifest from standard input
+cat namespace.yaml | occ apply -f -
+
+# Validate and preview changes without mutating cluster state
+occ apply -f my-component.yaml --dry-run
+
+# Pipe generated manifests directly into dry-run validation (useful in CI/CD)
+occ workload create --descriptor workload.yaml \
+  -n acme-corp -p online-store -c product-catalog \
+  --image ghcr.io/acme/product-catalog:v1.2.0 \
+  | occ apply -f - --dry-run
 ```
 
-A ReleaseLine is sent to the component named in its `spec.owner`, and is created or updated as a whole.
+:::note
+
+- **Create-only resources:** If a resource already exists and does not support updates (for example, `WorkflowRun`), `occ apply` emits a warning (`<kind>/<name>: resource already exists and cannot be updated (create-only resource)`) and skips updating it. This warning is also reported in `--dry-run` mode.
+- **Empty `stdin`:** Passing `-f -` with empty standard input fails with `standard input is empty`.
+- **ReleaseLine updates:** A `ReleaseLine` is sent to the component named in its `spec.owner`, and is created or updated as a whole.
+  :::
 
 ---
 
