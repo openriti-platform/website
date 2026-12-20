@@ -98,8 +98,9 @@ export default function Ecosystem(): ReactNode {
   }, [searchQuery, selectedGroup, selectedCategories, sortBy]);
 
   const categoryCounts = useMemo(() => {
-    // Get all unique categories (filtered by search only, so categories stay stable)
-    const allCategories = new Set<string>();
+    // Get all unique categories (filtered by search only, so categories stay stable).
+    // Selected categories are always included so they can be deselected.
+    const allCategories = new Set<string>(selectedCategories);
     plugins
       .filter((p) => matchesSearch(p, searchQuery))
       .forEach((p) => {
@@ -120,7 +121,7 @@ export default function Ecosystem(): ReactNode {
     return Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [searchQuery, selectedGroup]);
+  }, [searchQuery, selectedGroup, selectedCategories]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPlugins.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
