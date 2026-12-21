@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Layout from '@theme/Layout';
 import { useHistory, useLocation } from '@docusaurus/router';
@@ -50,6 +50,13 @@ export default function Ecosystem(): ReactNode {
     (initialParams.get('sort') as 'name-asc' | 'name-desc') ?? 'name-asc',
   );
   const [currentPage, setCurrentPage] = useState(Number(initialParams.get('page')) || 1);
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const checkboxRefs = useRef(new Map<string, HTMLInputElement>());
+  // Category to focus after the next render, or '' for the search box. A category that is
+  // listed only because it is selected loses its checkbox when it is unticked, and the
+  // browser drops focus to the body with it.
+  const pendingFocus = useRef<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -133,6 +140,17 @@ export default function Ecosystem(): ReactNode {
   const endItem = Math.min(safePage * PAGE_SIZE, filteredPlugins.length);
 
   const toggleCategory = (name: string) => {
+    // The counts memo lists a selected category even when the search matched nothing in it,
+    // so unticking it removes its checkbox from the sidebar. Remember a neighbour to focus
+    // once the new sidebar is rendered, instead of letting focus fall back to the body.
+    if (
+      selectedCategories.has(name) &&
+      !plugins.some((p) => p.category === name && matchesSearch(p, searchQuery))
+    ) {
+      const index = categoryCounts.findIndex((c) => c.name === name);
+      pendingFocus.current =
+        categoryCounts[index + 1]?.name ?? categoryCounts[index - 1]?.name ?? '';
+    }
     setSelectedCategories((prev) => {
       const next = new Set(prev);
       if (next.has(name)) next.delete(name);
@@ -141,6 +159,14 @@ export default function Ecosystem(): ReactNode {
     });
     setCurrentPage(1);
   };
+
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    if (target === null) return;
+    pendingFocus.current = null;
+    const el = target === '' ? searchInputRef.current : checkboxRefs.current.get(target);
+    el?.focus();
+  }, [categoryCounts]);
 
   const onGroupSelect = (g: string) => {
     setSelectedGroup(g);
@@ -209,6 +235,7 @@ export default function Ecosystem(): ReactNode {
                 aria-label="Search the Ecosystem"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
+                ref={searchInputRef}
               />
             </div>
           </div>
@@ -234,6 +261,10 @@ export default function Ecosystem(): ReactNode {
                             className={styles.checkbox}
                             checked={selectedCategories.has(name)}
                             onChange={() => toggleCategory(name)}
+                            ref={(el) => {
+                              if (el) checkboxRefs.current.set(name, el);
+                              else checkboxRefs.current.delete(name);
+                            }}
                           />
                           <span className={styles.categoryName}>{name}</span>
                         </span>
