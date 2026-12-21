@@ -261,6 +261,8 @@ These tools are namespace-scoped by default; pass `scope: "cluster"` to operate 
 
 **Authorization — Roles**
 
+Pass `scope: "cluster"` to any of these tools for a ClusterAuthzRole.
+
 - `list_authz_roles` — List authz roles in a namespace
 - `get_authz_role` — Get the full definition of an authz role
 - `get_authz_role_creation_schema` — Get the spec schema for creating an authz role
@@ -269,6 +271,8 @@ These tools are namespace-scoped by default; pass `scope: "cluster"` to operate 
 - `delete_authz_role` — Delete an authz role
 
 **Authorization — Role Bindings**
+
+Pass `scope: "cluster"` to any of these tools for a ClusterAuthzRoleBinding.
 
 - `list_authz_role_bindings` — List authz role bindings in a namespace
 - `get_authz_role_binding` — Get the full definition of an authz role binding
