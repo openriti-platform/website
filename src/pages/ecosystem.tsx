@@ -53,10 +53,12 @@ export default function Ecosystem(): ReactNode {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const checkboxRefs = useRef(new Map<string, HTMLInputElement>());
-  // Category to focus after the next render, or '' for the search box. A category that is
+  // Category to focus after the next render, or the search box. A category that is
   // listed only because it is selected loses its checkbox when it is unticked, and the
   // browser drops focus to the body with it.
-  const pendingFocus = useRef<string | null>(null);
+  const pendingFocus = useRef<
+    { kind: 'search' } | { kind: 'category'; name: string } | null
+  >(null);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -148,8 +150,11 @@ export default function Ecosystem(): ReactNode {
       !plugins.some((p) => p.category === name && matchesSearch(p, searchQuery))
     ) {
       const index = categoryCounts.findIndex((c) => c.name === name);
+      const neighbour = categoryCounts[index + 1]?.name ?? categoryCounts[index - 1]?.name;
+      // A category can be named "" — `?category=` preserves the empty one — so the
+      // neighbour is tagged instead of using a sentinel a real name could hold.
       pendingFocus.current =
-        categoryCounts[index + 1]?.name ?? categoryCounts[index - 1]?.name ?? '';
+        neighbour === undefined ? { kind: 'search' } : { kind: 'category', name: neighbour };
     }
     setSelectedCategories((prev) => {
       const next = new Set(prev);
@@ -164,7 +169,10 @@ export default function Ecosystem(): ReactNode {
     const target = pendingFocus.current;
     if (target === null) return;
     pendingFocus.current = null;
-    const el = target === '' ? searchInputRef.current : checkboxRefs.current.get(target);
+    const el =
+      target.kind === 'search'
+        ? searchInputRef.current
+        : checkboxRefs.current.get(target.name);
     el?.focus();
   }, [categoryCounts]);
 
