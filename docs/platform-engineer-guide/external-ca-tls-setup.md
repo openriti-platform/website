@@ -22,8 +22,7 @@ In the default OpenRiti installation, cert-manager handles the full certificate 
 1. Creates a self-signed CA (stored in Secret `cluster-gateway-ca`)
 2. Issues a server certificate for the cluster gateway (stored in Secret `cluster-gateway-tls`)
 3. Issues client certificates for each cluster agent (stored in Secret `cluster-agent-tls`)
-4. Extracts the CA certificate into a ConfigMap (`cluster-gateway-ca`) via a post-install Job
-5. Handles automatic renewal before expiry
+4. Handles automatic renewal before expiry
 
 Without cert-manager, you must perform all of these steps manually.
 
@@ -35,8 +34,9 @@ Three types of certificates are needed:
 External CA (your CA)
   |
   ├── Gateway Server Certificate (control plane cluster)
-  |     Secret: cluster-gateway-tls (tls.crt, tls.key)
-  |     Used by: cluster-gateway Deployment
+  |     Secret: cluster-gateway-tls (tls.crt, tls.key, ca.crt)
+  |     Used by: cluster-gateway Deployment; controller-manager and
+  |              openriti-api read ca.crt to verify the gateway
   |     Purpose: TLS server identity for WebSocket endpoint
   |     DNS SANs: cluster-gateway.<namespace>.svc,
   |               cluster-gateway.<namespace>.svc.cluster.local
@@ -49,10 +49,7 @@ External CA (your CA)
         Extended Key Usage: Client Authentication
 ```
 
-Additionally, the CA certificate is distributed as a ConfigMap (`cluster-gateway-ca`) to:
-
-- The control plane cluster (for the CA extractor Job / controller-manager)
-- Each plane cluster (so agents can verify the gateway's server certificate)
+Additionally, the CA certificate is distributed to each plane cluster as a ConfigMap (`cluster-gateway-ca`), so agents can verify the gateway's server certificate.
 
 And the CA certificate is configured in the [DataPlane](../reference/api/platform/dataplane.md)/[WorkflowPlane](../reference/api/platform/workflowplane.md)/[ObservabilityPlane](../reference/api/platform/observabilityplane.md) CR so the gateway can verify agent client certificates on a per-CR basis.
 
@@ -195,17 +192,16 @@ Create all Secrets and ConfigMaps **before** running `helm install`, so the Depl
 ### Control Plane Cluster
 
 ```bash
-# Gateway server TLS secret
-kubectl create secret tls cluster-gateway-tls \
-  --cert=gateway-server.crt \
-  --key=gateway-server.key \
-  -n openriti-control-plane
-
-# CA ConfigMap (used by agents and controller-manager to verify the gateway)
-kubectl create configmap cluster-gateway-ca \
+# Gateway server TLS secret, including the CA certificate
+kubectl create secret generic cluster-gateway-tls \
+  --type=kubernetes.io/tls \
+  --from-file=tls.crt=gateway-server.crt \
+  --from-file=tls.key=gateway-server.key \
   --from-file=ca.crt=ca.crt \
   -n openriti-control-plane
 ```
+
+The controller-manager and the OpenRiti API read `ca.crt` from this Secret to verify the gateway, so it must be present. `kubectl create secret tls` does not add it.
 
 ### Data Plane Cluster
 
@@ -270,13 +266,12 @@ This is lightweight (just CRD definitions, no pods) and is the simplest way to m
 
 ### Control Plane Values
 
-Use the default TLS values — the gateway deployment mounts from `clusterGateway.tls.secretName` regardless of whether cert-manager created the Secret:
+Set `clusterGateway.tls.existingSecret` to the Secret you created. The chart then skips the cert-manager CA and server certificate for the gateway and uses your Secret instead:
 
 ```yaml
 clusterGateway:
   tls:
-    enabled: true
-    secretName: cluster-gateway-tls # Must match the Secret you created
+    existingSecret: cluster-gateway-tls # Must contain tls.crt, tls.key and ca.crt
 ```
 
 ### Data Plane Values
@@ -381,9 +376,11 @@ Use the same OpenSSL commands from Steps 2 and 3 with the **same CA** to generat
 
 ```bash
 # Update the gateway server certificate
-kubectl create secret tls cluster-gateway-tls \
-  --cert=gateway-server-new.crt \
-  --key=gateway-server-new.key \
+kubectl create secret generic cluster-gateway-tls \
+  --type=kubernetes.io/tls \
+  --from-file=tls.crt=gateway-server-new.crt \
+  --from-file=tls.key=gateway-server-new.key \
+  --from-file=ca.crt=ca.crt \
   -n openriti-control-plane \
   --dry-run=client -o yaml | kubectl apply -f -
 
@@ -460,16 +457,15 @@ kubectl logs -l app=cluster-agent -n openriti-data-plane
 
 ## Quick Reference: Secrets and ConfigMaps
 
-| Component     | Cluster        | Resource Type | Name                  | Keys                 | Purpose                        |
-| ------------- | -------------- | ------------- | --------------------- | -------------------- | ------------------------------ |
-| Gateway       | Control Plane  | Secret (TLS)  | `cluster-gateway-tls` | `tls.crt`, `tls.key` | Gateway server certificate     |
-| Gateway CA    | Control Plane  | ConfigMap     | `cluster-gateway-ca`  | `ca.crt`             | CA cert for controller-manager |
-| Agent (DP)    | Data Plane     | Secret (TLS)  | `cluster-agent-tls`   | `tls.crt`, `tls.key` | Agent client certificate       |
-| Agent CA (DP) | Data Plane     | ConfigMap     | `cluster-gateway-ca`  | `ca.crt`             | CA cert to verify gateway      |
-| Agent (WP)    | Workflow Plane | Secret (TLS)  | `cluster-agent-tls`   | `tls.crt`, `tls.key` | Agent client certificate       |
-| Agent CA (WP) | Workflow Plane | ConfigMap     | `cluster-gateway-ca`  | `ca.crt`             | CA cert to verify gateway      |
-| Agent (OP)    | Observability  | Secret (TLS)  | `cluster-agent-tls`   | `tls.crt`, `tls.key` | Agent client certificate       |
-| Agent CA (OP) | Observability  | ConfigMap     | `cluster-gateway-ca`  | `ca.crt`             | CA cert to verify gateway      |
+| Component     | Cluster        | Resource Type | Name                  | Keys                           | Purpose                           |
+| ------------- | -------------- | ------------- | --------------------- | ------------------------------ | --------------------------------- |
+| Gateway       | Control Plane  | Secret (TLS)  | `cluster-gateway-tls` | `tls.crt`, `tls.key`, `ca.crt` | Gateway server certificate and CA |
+| Agent (DP)    | Data Plane     | Secret (TLS)  | `cluster-agent-tls`   | `tls.crt`, `tls.key`           | Agent client certificate          |
+| Agent CA (DP) | Data Plane     | ConfigMap     | `cluster-gateway-ca`  | `ca.crt`                       | CA cert to verify gateway         |
+| Agent (WP)    | Workflow Plane | Secret (TLS)  | `cluster-agent-tls`   | `tls.crt`, `tls.key`           | Agent client certificate          |
+| Agent CA (WP) | Workflow Plane | ConfigMap     | `cluster-gateway-ca`  | `ca.crt`                       | CA cert to verify gateway         |
+| Agent (OP)    | Observability  | Secret (TLS)  | `cluster-agent-tls`   | `tls.crt`, `tls.key`           | Agent client certificate          |
+| Agent CA (OP) | Observability  | ConfigMap     | `cluster-gateway-ca`  | `ca.crt`                       | CA cert to verify gateway         |
 
 ## Related Resources
 

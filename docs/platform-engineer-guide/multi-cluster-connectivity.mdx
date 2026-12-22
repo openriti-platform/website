@@ -176,10 +176,6 @@ export CP_CA_CERT=$(kubectl --context $CP_CONTEXT get secret cluster-gateway-ca 
 echo "$CP_CA_CERT" | head -n 5
 ```
 
-:::warning
-Extract the CA from the `cluster-gateway-ca` **Secret** (not the ConfigMap of the same name). The ConfigMap is populated by a one-shot Job (`cluster-gateway-ca-extractor`) that runs at install time. If the Job runs before the CA is ready, the ConfigMap may contain a placeholder instead of the real certificate. The Secret always contains the actual CA.
-:::
-
 ## Step 2: Install Remote Plane with CA
 
 When installing a remote plane (e.g., Data Plane), create a ConfigMap with the extracted CA certificate and point the Cluster Agent to that ConfigMap. This configures the agent to trust your Control Plane and use a locally-generated client certificate.
