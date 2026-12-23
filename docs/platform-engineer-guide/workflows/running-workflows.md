@@ -33,6 +33,10 @@ Apply it:
 riti apply -f workflowrun.yaml
 ```
 
+:::note
+`WorkflowRun` is a create-only resource. Re-applying an existing `WorkflowRun` with `riti apply` emits a warning (`workflowrun/<name>: resource already exists and cannot be updated (create-only resource)`) instead of modifying it. Use a distinct `metadata.name` for each run; you can also pass `--dry-run` (`riti apply -f workflowrun.yaml --dry-run`) to preview whether the resource would be created or already exists (note that `--dry-run` only checks basic metadata and existence and does not perform full server-side spec validation, so passing does not guarantee acceptance on apply).
+:::
+
 ### Parameter Defaults
 
 If a Workflow schema defines default values, you can omit those parameters in the WorkflowRun:

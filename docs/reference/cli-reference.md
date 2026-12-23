@@ -553,17 +553,18 @@ Reading the trail requires the cluster-scoped `auditlogs:view` permission. The `
 
 ### apply
 
-Apply a configuration file to create or update OpenRiti resources.
+Apply a configuration file, directory, or standard input (`stdin`) stream to create or update OpenRiti resources.
 
 **Usage:**
 
 ```bash
-riti apply -f <file|dir>
+riti apply -f <file|dir|-> [flags]
 ```
 
 **Flags:**
 
-- `-f, --file` - Path to a YAML file or a directory containing resource definitions
+- `-f, --file` - Path to a YAML/JSON file, a directory containing resource definitions, or `-` to read from `stdin`
+- `--dry-run` - Preview the resources that would be created or updated without modifying cluster state (performs basic metadata and existence checks only; does not submit the spec for full server-side validation)
 
 **Examples:**
 
@@ -576,9 +577,28 @@ riti apply -f my-component.yaml
 
 # Apply resources from the current directory and its subdirectories
 riti apply -f .
+
+# Stream a manifest from standard input
+cat namespace.yaml | riti apply -f -
+
+# Preview changes without mutating cluster state (basic metadata and existence checks only)
+riti apply -f my-component.yaml --dry-run
+
+# Pipe generated manifests into a dry-run preview (useful in CI/CD)
+riti workload create --descriptor workload.yaml \
+  -n acme-corp -p online-store -c product-catalog \
+  --image ghcr.io/acme/product-catalog:v1.2.0 \
+  | riti apply -f - --dry-run
 ```
 
-A ReleaseLine is sent to the component named in its `spec.owner`, and is created or updated as a whole.
+:::note
+
+- **`--dry-run` scope:** Performs an operation preview with basic metadata and existence checks without mutating cluster state. It does not submit the spec for full server-side validation against the control plane, so a passing dry run does not guarantee the manifest will be accepted on apply.
+
+- **Create-only resources:** If a resource already exists and does not support updates (for example, `WorkflowRun`), `riti apply` emits a warning (`<kind>/<name>: resource already exists and cannot be updated (create-only resource)`) and skips updating it. This warning is also reported in `--dry-run` mode.
+- **Empty `stdin`:** Passing `-f -` with empty standard input fails with `standard input is empty`.
+- **ReleaseLine updates:** A `ReleaseLine` is sent to the component named in its `spec.owner`, and is created or updated as a whole.
+  :::
 
 ---
 
